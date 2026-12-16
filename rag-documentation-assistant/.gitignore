@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+venv/
+.venv/
+
+# Environment & Secrets
+.env
+.env.txt
+*.local
+
+# Vector DB & Runtime Data
+chroma_db/
+data/doc_registry.json
+data/doc_contents/
+data/feedback.jsonl
+
+# IDE
+.vscode/
+.idea/

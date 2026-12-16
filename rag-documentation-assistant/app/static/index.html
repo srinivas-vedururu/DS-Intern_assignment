@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Technical Documentation RAG Assistant</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --err: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .container {
+      max-width: 1160px;
+      margin: 0 auto;
+      padding: 24px 16px 48px;
+      display: grid;
+      grid-template-columns: 1.65fr 1fr;
+      gap: 20px;
+    }
+    @media (max-width: 900px) {
+      .container { grid-template-columns: 1fr; }
+    }
+    header {
+      max-width: 1160px;
+      margin: 0 auto;
+      padding: 20px 16px 0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    h1 { margin: 0; font-size: 1.4rem; }
+    .subtitle { color: var(--muted); font-size: 0.9rem; margin-top: 2px; }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      margin-bottom: 16px;
+    }
+    .card h2 { margin-top: 0; font-size: 1.05rem; }
+    textarea, input[type="text"], input[type="file"] {
+      width: 100%;
+      background: #0f172a;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 0.92rem;
+      margin-bottom: 10px;
+      font-family: inherit;
+    }
+    textarea.code-editor {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.85rem;
+      line-height: 1.45;
+    }
+    button {
+      background: var(--accent);
+      color: #082f49;
+      border: none;
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 0.86rem;
+    }
+    button:hover { background: #7dd3fc; }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+    button.secondary {
+      background: #334155;
+      color: var(--text);
+    }
+    button.secondary:hover { background: #475569; }
+    button.danger {
+      background: #7f1d1d;
+      color: #fecaca;
+    }
+    button.danger:hover { background: #991b1b; }
+    button.small {
+      padding: 4px 10px;
+      font-size: 0.78rem;
+    }
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .between { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .badge {
+      display: inline-block;
+      font-size: 0.75rem;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: #0f172a;
+      border: 1px solid var(--border);
+      color: var(--accent);
+      margin-right: 6px;
+      margin-bottom: 4px;
+    }
+    .badge.ok { color: var(--ok); border-color: #166534; }
+    .badge.warn { color: var(--warn); border-color: #92400e; }
+    .answer-box {
+      white-space: pre-wrap;
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px;
+      margin-top: 10px;
+      font-size: 0.94rem;
+    }
+    .source-item, .doc-item {
+      background: #0f172a;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      margin-top: 8px;
+      font-size: 0.85rem;
+    }
+    .muted { color: var(--muted); font-size: 0.84rem; }
+    .feedback-bar { margin-top: 12px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.78);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 50;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      width: 100%;
+      max-width: 780px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+      max-height: 90vh;
+      overflow-y: auto;
+    }
+    .divider {
+      border-top: 1px solid var(--border);
+      margin: 14px 0;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Technical Documentation RAG Assistant</h1>
+      <div class="subtitle">Self-Corrective LangGraph Workflow · Query Analysis → Retrieval → Grading → Generation → Groundedness Check</div>
+    </div>
+    <div id="healthBadge" class="badge">Checking status...</div>
+  </header>
+
+  <main class="container">
+    <section>
+      <div class="card">
+        <h2>Ask a Technical Question</h2>
+        <textarea id="questionInput" rows="3" placeholder="e.g., How does LangGraph prevent infinite loops in conditional edges?"></textarea>
+        <div class="row">
+          <input id="sessionInput" type="text" placeholder="Session ID (optional for follow-ups, e.g. demo-1)" style="flex:1; margin-bottom:0;" />
+          <button id="askBtn" onclick="submitQuestion()">Ask Assistant</button>
+        </div>
+        <div id="examples" class="row" style="margin-top:10px;">
+          <span class="muted">Try:</span>
+          <button class="secondary small" onclick="setQuestion('How do I handle file uploads in FastAPI?')">FastAPI uploads</button>
+          <button class="secondary small" onclick="setQuestion('Why does ChromaDB chunking use MarkdownHeaderTextSplitter?')">Chunking strategy</button>
+          <button class="secondary small" onclick="setQuestion('What changed in Pydantic v2 validation?')">Pydantic v2</button>
+        </div>
+      </div>
+
+      <div id="resultCard" class="card" style="display:none;">
+        <h2>Answer</h2>
+        <div id="metaBadges"></div>
+        <div id="answerBox" class="answer-box"></div>
+
+        <div class="feedback-bar">
+          <span class="muted">Helpful?</span>
+          <button class="secondary small" onclick="sendFeedback('up')">Thumbs Up</button>
+          <button class="secondary small" onclick="sendFeedback('down')">Thumbs Down</button>
+          <input id="feedbackComment" type="text" placeholder="Optional comment..." style="flex:1; margin-bottom:0;" />
+          <span id="feedbackStatus" class="muted"></span>
+        </div>
+
+        <h3 style="margin-top:16px; margin-bottom:6px; font-size:0.95rem;">Sources &amp; Citations</h3>
+        <div id="sourcesList"></div>
+
+        <h3 style="margin-top:16px; margin-bottom:6px; font-size:0.95rem;">Workflow Trace &amp; Document Grading</h3>
+        <div id="traceBox" class="muted"></div>
+      </div>
+    </section>
+
+    <aside>
+      <div class="card">
+        <div class="between" style="margin-bottom:8px;">
+          <h2 style="margin:0;">Indexed Corpus</h2>
+          <div class="row">
+            <button class="secondary small" onclick="resetCorpus(true)" title="Clear index and restore default corpus files">Reset Defaults</button>
+            <button class="danger small" onclick="resetCorpus(false)" title="Delete all indexed documents">Clear All</button>
+          </div>
+        </div>
+        <div id="docsSummary" class="muted">Loading corpus...</div>
+        <div id="corpusStatus" class="muted" style="margin-top:4px;"></div>
+        <div id="docsList"></div>
+      </div>
+
+      <div class="card">
+        <h2>Add / Modify Documentation</h2>
+        <label class="muted">Upload files (.md, .txt, .html, .pdf)</label>
+        <input id="fileInput" type="file" multiple accept=".md,.markdown,.txt,.html,.htm,.pdf" />
+        <label class="muted">Or ingest URLs (one per line)</label>
+        <textarea id="urlInput" rows="2" placeholder="https://fastapi.tiangolo.com/"></textarea>
+        <button id="ingestBtn" onclick="ingestDocs()">Ingest Files / URLs</button>
+        <div id="ingestStatus" class="muted" style="margin-top:8px;"></div>
+
+        <div class="divider"></div>
+
+        <label class="muted">Or write / paste a custom document</label>
+        <input id="customSourceInput" type="text" placeholder="Filename (e.g., my_notes.md)" />
+        <textarea id="customContentInput" class="code-editor" rows="5" placeholder="# Custom Notes&#10;&#10;Paste or write Markdown / plain text here..."></textarea>
+        <button id="createDocBtn" onclick="createCustomDoc()">Save &amp; Index Document</button>
+        <div id="customDocStatus" class="muted" style="margin-top:8px;"></div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Edit Document Modal -->
+  <div id="editModalBackdrop" class="modal-backdrop">
+    <div class="modal">
+      <div class="between" style="margin-bottom:10px;">
+        <h2 style="margin:0;">Edit Document</h2>
+        <button class="secondary small" onclick="closeEditModal()">Close</button>
+      </div>
+      <div id="editDocMeta" class="muted" style="margin-bottom:10px;"></div>
+      <label class="muted">Document Name / Source</label>
+      <input id="editSourceInput" type="text" />
+      <label class="muted">Content (Markdown or plain text)</label>
+      <textarea id="editContentInput" class="code-editor" rows="16"></textarea>
+      <div class="between">
+        <span id="editStatus" class="muted"></span>
+        <div class="row">
+          <button class="secondary" onclick="closeEditModal()">Cancel</button>
+          <button id="saveEditBtn" onclick="saveEditedDoc()">Save &amp; Re-index</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let lastQuery = null;
+    let editingDocId = null;
+
+    function setQuestion(q) {
+      document.getElementById('questionInput').value = q;
+    }
+
+    async function loadHealthAndDocs() {
+      try {
+        const hRes = await fetch('/health');
+        const h = await hRes.json();
+        const badge = document.getElementById('healthBadge');
+        badge.textContent = h.llm_ready
+          ? `${h.gemini_model} · ${h.indexed_documents} docs (${h.indexed_chunks} chunks)`
+          : `LLM unavailable: ${h.llm_error}`;
+        badge.className = h.llm_ready ? 'badge ok' : 'badge warn';
+      } catch (e) {
+        document.getElementById('healthBadge').textContent = 'Offline';
+      }
+
+      try {
+        const dRes = await fetch('/documents');
+        const d = await dRes.json();
+        document.getElementById('docsSummary').textContent = `${d.total_documents} document(s), ${d.total_chunks} chunk(s)`;
+        const list = document.getElementById('docsList');
+        if (!d.documents.length) {
+          list.innerHTML = '<div class="doc-item muted">No documents indexed. Upload files, write a custom doc, or click "Reset Defaults".</div>';
+          return;
+        }
+        list.innerHTML = d.documents.map(doc => `
+          <div class="doc-item">
+            <div class="between">
+              <div style="min-width:0; flex:1;">
+                <strong style="word-break:break-word;">${escapeHtml(doc.source)}</strong><br/>
+                <span class="muted">${escapeHtml(doc.source_type)} · ${doc.chunk_count} chunks · ${doc.char_count} chars</span>
+              </div>
+              <div class="row">
+                <button class="secondary small" onclick="openEditModal('${escapeHtml(doc.doc_id)}')">Edit</button>
+                <button class="danger small" onclick="deleteDoc('${escapeHtml(doc.doc_id)}', '${escapeHtml(doc.source)}')">Delete</button>
+              </div>
+            </div>
+          </div>
+        `).join('');
+      } catch (e) {
+        document.getElementById('docsSummary').textContent = 'Failed to load documents.';
+      }
+    }
+
+    async function openEditModal(docId) {
+      const statusEl = document.getElementById('corpusStatus');
+      statusEl.textContent = 'Loading document...';
+      try {
+        const res = await fetch(`/documents/${encodeURIComponent(docId)}`);
+        const doc = await res.json();
+        if (!res.ok) throw new Error(doc.detail || 'Failed to load document');
+
+        editingDocId = docId;
+        document.getElementById('editDocMeta').textContent = `doc_id: ${doc.doc_id} · type: ${doc.source_type} · ${doc.chunk_count} chunks`;
+        document.getElementById('editSourceInput').value = doc.source;
+        document.getElementById('editContentInput').value = doc.content || '';
+        document.getElementById('editStatus').textContent = '';
+        document.getElementById('editModalBackdrop').classList.add('open');
+        statusEl.textContent = '';
+      } catch (err) {
+        statusEl.textContent = `Error: ${err.message}`;
+      }
+    }
+
+    function closeEditModal() {
+      editingDocId = null;
+      document.getElementById('editModalBackdrop').classList.remove('open');
+    }
+
+    async function saveEditedDoc() {
+      if (!editingDocId) return;
+      const source = document.getElementById('editSourceInput').value.trim();
+      const content = document.getElementById('editContentInput').value;
+      const statusEl = document.getElementById('editStatus');
+      const btn = document.getElementById('saveEditBtn');
+
+      if (!content.trim()) {
+        statusEl.textContent = 'Content cannot be empty.';
+        return;
+      }
+
+      btn.disabled = true;
+      statusEl.textContent = 'Re-indexing...';
+      try {
+        const res = await fetch(`/documents/${encodeURIComponent(editingDocId)}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ source: source || null, content })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Update failed');
+        document.getElementById('corpusStatus').textContent = `Updated '${data.source}' (${data.chunks_indexed} chunks).`;
+        closeEditModal();
+        await loadHealthAndDocs();
+      } catch (err) {
+        statusEl.textContent = `Error: ${err.message}`;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function deleteDoc(docId, source) {
+      if (!confirm(`Delete "${source}" from the vector index?`)) return;
+      const statusEl = document.getElementById('corpusStatus');
+      try {
+        const res = await fetch(`/documents/${encodeURIComponent(docId)}`, { method: 'DELETE' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Delete failed');
+        statusEl.textContent = `Deleted '${source}'.`;
+        await loadHealthAndDocs();
+      } catch (err) {
+        statusEl.textContent = `Error: ${err.message}`;
+      }
+    }
+
+    async function resetCorpus(reingestDefault) {
+      const msg = reingestDefault
+        ? 'Clear all indexed documents and reload the default corpus files?'
+        : 'Delete ALL indexed documents and leave the knowledge base empty?';
+      if (!confirm(msg)) return;
+
+      const statusEl = document.getElementById('corpusStatus');
+      statusEl.textContent = reingestDefault ? 'Resetting to defaults...' : 'Clearing all documents...';
+      try {
+        const res = await fetch('/documents/reset', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ reingest_default: reingestDefault })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Reset failed');
+        statusEl.textContent = reingestDefault
+          ? `Reset complete: cleared ${data.cleared_documents}, indexed ${data.reingested_documents} default doc(s).`
+          : `Cleared ${data.cleared_documents} document(s) (${data.cleared_chunks} chunks).`;
+        await loadHealthAndDocs();
+      } catch (err) {
+        statusEl.textContent = `Error: ${err.message}`;
+      }
+    }
+
+    async function createCustomDoc() {
+      const source = document.getElementById('customSourceInput').value.trim();
+      const content = document.getElementById('customContentInput').value;
+      const statusEl = document.getElementById('customDocStatus');
+
+      if (!source || !content.trim()) {
+        statusEl.textContent = 'Provide both a document name and content.';
+        return;
+      }
+
+      statusEl.textContent = 'Indexing...';
+      try {
+        const res = await fetch('/ingest', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ documents: [{ source, content }] })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(JSON.stringify(data.detail));
+        statusEl.textContent = `Saved '${source}' (${data.total_chunks_added} chunks).`;
+        document.getElementById('customSourceInput').value = '';
+        document.getElementById('customContentInput').value = '';
+        await loadHealthAndDocs();
+      } catch (err) {
+        statusEl.textContent = `Error: ${err.message}`;
+      }
+    }
+
+    async function submitQuestion() {
+      const q = document.getElementById('questionInput').value.trim();
+      const sessionId = document.getElementById('sessionInput').value.trim() || null;
+      if (!q) return;
+
+      const btn = document.getElementById('askBtn');
+      btn.disabled = true;
+      btn.textContent = 'Running LangGraph...';
+      document.getElementById('feedbackStatus').textContent = '';
+
+      try {
+        const res = await fetch('/query', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ question: q, session_id: sessionId, include_trace: true })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Query failed');
+
+        lastQuery = data;
+        document.getElementById('resultCard').style.display = 'block';
+        document.getElementById('answerBox').textContent = data.answer;
+
+        const badges = [
+          `<span class="badge">Type: ${escapeHtml(data.query_type)}</span>`,
+          `<span class="badge">Retries: ${data.retry_count}</span>`,
+          `<span class="badge ${data.is_grounded ? 'ok' : 'warn'}">Grounded: ${data.is_grounded}</span>`,
+          data.fallback_used ? `<span class="badge warn">Fallback Triggered</span>` : ''
+        ];
+        document.getElementById('metaBadges').innerHTML = badges.join('');
+
+        const srcEl = document.getElementById('sourcesList');
+        srcEl.innerHTML = data.sources.length
+          ? data.sources.map(s => `
+              <div class="source-item">
+                <strong>[${s.citation_id}] ${escapeHtml(s.source)}</strong> — ${escapeHtml(s.section)}
+                <div class="muted">${escapeHtml(s.excerpt)}...</div>
+              </div>
+            `).join('')
+          : '<div class="muted">No relevant corpus sources cited.</div>';
+
+        const traceLines = [
+          `<div><strong>Rewritten query:</strong> ${escapeHtml(data.rewritten_query)}</div>`,
+          `<div><strong>Nodes executed:</strong> ${(data.workflow_trace || []).map(escapeHtml).join(' → ')}</div>`,
+          ...(data.graded_documents || []).map(g =>
+            `<div>• [${escapeHtml(g.grade)}] ${escapeHtml(g.source)} (${escapeHtml(g.section)}): ${escapeHtml(g.reason)}</div>`
+          )
+        ];
+        document.getElementById('traceBox').innerHTML = traceLines.join('');
+      } catch (err) {
+        alert(err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Ask Assistant';
+      }
+    }
+
+    async function ingestDocs() {
+      const files = document.getElementById('fileInput').files;
+      const urls = document.getElementById('urlInput').value.trim();
+      const statusEl = document.getElementById('ingestStatus');
+
+      const formData = new FormData();
+      for (const f of files) formData.append('files', f);
+      if (urls) formData.append('urls', urls);
+
+      statusEl.textContent = 'Ingesting...';
+      try {
+        const res = await fetch('/ingest', { method: 'POST', body: formData });
+        const data = await res.json();
+        if (!res.ok) throw new Error(JSON.stringify(data.detail));
+        statusEl.textContent = `Indexed ${data.documents_ingested} doc(s), ${data.total_chunks_added} chunks.`;
+        document.getElementById('fileInput').value = '';
+        document.getElementById('urlInput').value = '';
+        await loadHealthAndDocs();
+      } catch (err) {
+        statusEl.textContent = `Error: ${err.message}`;
+      }
+    }
+
+    async function sendFeedback(rating) {
+      if (!lastQuery) return;
+      const comment = document.getElementById('feedbackComment').value.trim() || null;
+      const res = await fetch('/feedback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          rating,
+          query_id: lastQuery.query_id,
+          question: lastQuery.question,
+          answer: lastQuery.answer,
+          comment
+        })
+      });
+      if (res.ok) {
+        document.getElementById('feedbackStatus').textContent = `Saved (${rating})`;
+        document.getElementById('feedbackComment').value = '';
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '').replace(/[&<>"']/g, c => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      })[c]);
+    }
+
+    loadHealthAndDocs();
+  </script>
+</body>
+</html>
